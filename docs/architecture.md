@@ -1,12 +1,22 @@
 # Architecture
 
-EventForge is complete and feature-frozen at M4. The outbox relay (M1), idempotent consumers (M2),
-the orchestrated saga with real inventory reservation semantics (M3), and real OpenTelemetry
-distributed tracing across every hop (M4) all exist and are proven against real infrastructure —
-this document describes what was actually built, not a target still being worked toward. Milestones
-M5 onward — DLQ design, autoscaling, and measured performance — were deliberately never started;
-see the ADR index in [../README.md](../README.md) for what each would have added, and "What is not
-claimed" in the same file for the boundary this project stops at.
+Milestones M0–M4 established the core event flow: a transactional outbox, idempotent consumers,
+an orchestrated order saga, and distributed tracing. The diagrams below describe that core flow.
+EventForge v2 adds HTTP idempotency and an operator workflow for captured failures.
+
+## HTTP idempotency and operations in v2
+
+- Order creation claims the HTTP idempotency key in the same Postgres transaction as the order and
+  its outbox entries. See [ADR-0021](adr/0021-http-idempotency-single-transaction-claim.md).
+- Each consumer stores an exhausted record in its own database before the offset advances.
+  Operators can replay eligible records using the [failed-message runbook](runbooks/failed-message-replay.md).
+  [ADR-0022](adr/0022-replay-publishes-outside-the-outbox.md) explains the replay publishing boundary.
+- The [operator console](../console/README.md) exposes failure and audit views. The audit row commits
+  before replay starts and receives its outcome afterward, leaving an unresolved action visible
+  if the process stops mid-replay.
+
+The original M5-and-later scaling and performance work remains deferred. The
+[README scope and boundaries](../README.md#scope-and-boundaries) describe the current evidence.
 
 ## Message flow (as built, M4)
 
@@ -101,7 +111,7 @@ exclusively — every event about a given order is keyed by `order_id` and lands
 partition of its aggregate-type topic (see ADR-0003). There is no ordering guarantee, and no
 reliance on one, across different orders or across the cluster as a whole.
 
-## What exists today (M4)
+## Core components through M4
 
 - `common-events`: the `EventEnvelope` record and its Jackson (de)serialization contract; the
   `FaultInjector` seam (interface + no-op default), now wired to all three real call sites in the
