@@ -108,11 +108,19 @@ function FailedMessages({
 
   async function onReplay(id: string) {
     setBusyId(id)
-    const outcome = await replay(credentials, id)
-    setResult(outcome)
-    setBusyId(null)
-    await refresh()
-    onActed()
+    setResult(null)
+    try {
+      setResult(await replay(credentials, id))
+    } catch {
+      setResult({
+        kind: 'error',
+        message: 'The replay outcome could not be confirmed. Check the audit trail before retrying.',
+      })
+    } finally {
+      setBusyId(null)
+      await refresh()
+      onActed()
+    }
   }
 
   return (
@@ -173,7 +181,7 @@ function FailedMessages({
                         console the thing enforcing authorization; the server refuses the request
                         and the console shows that refusal. */}
                     <button
-                      disabled={row.failedMessageId === undefined || busyId === row.failedMessageId}
+                      disabled={row.failedMessageId === undefined || busyId !== null}
                       onClick={() => row.failedMessageId !== undefined && void onReplay(row.failedMessageId)}
                     >
                       {busyId === row.failedMessageId ? 'Replaying…' : 'Replay'}
